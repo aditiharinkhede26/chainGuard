@@ -4,9 +4,12 @@ import uuid
 import qrcode
 import cv2
 import os
-from blockchain import register_product_on_blockchain, verify_product_on_blockchain
 
 from datetime import date
+from blockchain import (
+    register_product_on_blockchain,
+    verify_product_on_blockchain
+)
 
 
 # ==========================================
@@ -14,11 +17,8 @@ from datetime import date
 # ==========================================
 
 def get_connection():
-
     connection = sqlite3.connect("chainguard.db")
-
     connection.execute("PRAGMA foreign_keys = ON")
-
     return connection
 
 
@@ -27,11 +27,9 @@ def get_connection():
 # ==========================================
 
 def create_scan_history_table():
-
     connection = get_connection()
 
     try:
-
         connection.execute("""
         CREATE TABLE IF NOT EXISTS Scan_History (
             scan_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -40,7 +38,6 @@ def create_scan_history_table():
             scan_result TEXT NOT NULL
         )
         """)
-
         connection.commit()
 
     finally:
@@ -48,11 +45,9 @@ def create_scan_history_table():
 
 
 def record_scan(product_id, scan_result):
-
     connection = get_connection()
 
     try:
-
         connection.execute("""
         INSERT INTO Scan_History (product_id, scan_result)
         VALUES (?, ?)
@@ -64,12 +59,11 @@ def record_scan(product_id, scan_result):
         connection.close()
 
 
-   # ==========================================
+# ==========================================
 # GET MANUFACTURER SCAN HISTORY
 # ==========================================
 
 def get_manufacturer_scan_history(manufacturer_id, limit=10):
-
     connection = get_connection()
 
     try:
@@ -90,7 +84,6 @@ def get_manufacturer_scan_history(manufacturer_id, limit=10):
         """, (manufacturer_id, limit))
 
         scans = cursor.fetchall()
-
         scan_history = []
 
         for scan in scans:
@@ -104,7 +97,7 @@ def get_manufacturer_scan_history(manufacturer_id, limit=10):
         return scan_history
 
     finally:
-        connection.close()     
+        connection.close()
 
 
 # ==========================================
@@ -112,7 +105,6 @@ def get_manufacturer_scan_history(manufacturer_id, limit=10):
 # ==========================================
 
 def hash_password(password):
-
     password_bytes = password.encode("utf-8")
 
     hashed_password = bcrypt.hashpw(
@@ -128,16 +120,13 @@ def hash_password(password):
 # ==========================================
 
 def register_manufacturer(company_name, email, password, address):
-
     if not company_name or not email or not password:
         return "Please fill all required fields."
 
     password_hash = hash_password(password)
-
     connection = get_connection()
 
     try:
-
         connection.execute("""
         INSERT INTO Manufacturers
         (company_name, email, password_hash, address)
@@ -150,13 +139,10 @@ def register_manufacturer(company_name, email, password, address):
         ))
 
         connection.commit()
-
         return "Manufacturer registered successfully!"
 
     except sqlite3.IntegrityError:
-
         connection.rollback()
-
         return "Email already registered or invalid data."
 
     finally:
@@ -168,14 +154,15 @@ def register_manufacturer(company_name, email, password, address):
 # ==========================================
 
 def login_manufacturer(email, password):
-
     if not email or not password:
-        return "Please enter email and password."
+        return {
+            "success": False,
+            "message": "Please enter email and password."
+        }
 
     connection = get_connection()
 
     try:
-
         cursor = connection.cursor()
 
         cursor.execute("""
@@ -187,7 +174,10 @@ def login_manufacturer(email, password):
         manufacturer = cursor.fetchone()
 
         if manufacturer is None:
-            return "Invalid email or password."
+            return {
+                "success": False,
+                "message": "Invalid email or password."
+            }
 
         company_name = manufacturer[1]
         stored_hash = manufacturer[2]
@@ -197,17 +187,25 @@ def login_manufacturer(email, password):
         hashed_bytes = stored_hash.encode("utf-8")
 
         if not bcrypt.checkpw(password_bytes, hashed_bytes):
-            return "Invalid email or password."
+            return {
+                "success": False,
+                "message": "Invalid email or password."
+            }
 
         if status != "Approved":
-            return "Your account is pending approval."
+            return {
+                "success": False,
+                "message": "Your account is pending approval."
+            }
 
         return {
-    "success": True,
-    "manufacturer_id": manufacturer[0],
-    "company_name": company_name,
-    "message": "Login successful!"
-}
+            "success": True,
+            "manufacturer_id": manufacturer[0],
+            "company_name": company_name,
+            "email": email,
+            "message": "Login successful!"
+        }
+
     finally:
         connection.close()
 
@@ -217,11 +215,9 @@ def login_manufacturer(email, password):
 # ==========================================
 
 def approve_manufacturer(email):
-
     connection = get_connection()
 
     try:
-
         cursor = connection.cursor()
 
         cursor.execute("""
@@ -246,9 +242,7 @@ def approve_manufacturer(email):
 # ==========================================
 
 def generate_product_id():
-
     unique_id = uuid.uuid4().hex[:10].upper()
-
     return "CG-" + unique_id
 
 
@@ -257,7 +251,6 @@ def generate_product_id():
 # ==========================================
 
 def generate_qr_code(product_id):
-
     os.makedirs("qr_codes", exist_ok=True)
 
     qr = qrcode.make(product_id)
@@ -268,7 +261,6 @@ def generate_qr_code(product_id):
     )
 
     qr.save(file_name)
-
     return file_name
 
 
@@ -276,9 +268,13 @@ def generate_qr_code(product_id):
 # PRODUCT REGISTRATION
 # ==========================================
 
-def register_product(manufacturer_email, product_name, brand,
-                     manufacturing_date, expiry_date):
-
+def register_product(
+    manufacturer_email,
+    product_name,
+    brand,
+    manufacturing_date,
+    expiry_date
+):
     if not all([
         manufacturer_email,
         product_name,
@@ -289,9 +285,7 @@ def register_product(manufacturer_email, product_name, brand,
         return "Please fill all required fields."
 
     # Date validation
-
     try:
-
         mfg_date = date.fromisoformat(manufacturing_date)
         exp_date = date.fromisoformat(expiry_date)
 
@@ -302,17 +296,14 @@ def register_product(manufacturer_email, product_name, brand,
             return "Expiry date must be after manufacturing date."
 
     except ValueError:
-
         return "Invalid date format. Use YYYY-MM-DD."
 
     connection = get_connection()
 
     try:
-
         cursor = connection.cursor()
 
         # Check manufacturer approval
-
         cursor.execute("""
         SELECT manufacturer_id
         FROM Manufacturers
@@ -327,11 +318,9 @@ def register_product(manufacturer_email, product_name, brand,
         manufacturer_id = manufacturer[0]
 
         # Generate Product ID
-
         product_id = generate_product_id()
 
         # Insert product into database
-
         cursor.execute("""
         INSERT INTO Products
         (product_id, product_name, brand, manufacturer_id,
@@ -346,8 +335,7 @@ def register_product(manufacturer_email, product_name, brand,
             expiry_date
         ))
 
-                # Register Product on Blockchain
-
+        # Register product on blockchain
         blockchain_result = register_product_on_blockchain(
             product_id,
             product_name,
@@ -358,12 +346,10 @@ def register_product(manufacturer_email, product_name, brand,
             connection.rollback()
             return "Blockchain registration failed."
 
-        # Commit Database Transaction
-
+        # Commit database transaction
         connection.commit()
 
-        # Generate QR Code
-
+        # Generate QR code
         qr_file = generate_qr_code(product_id)
 
         return (
@@ -374,9 +360,7 @@ def register_product(manufacturer_email, product_name, brand,
         )
 
     except sqlite3.IntegrityError:
-
         connection.rollback()
-
         return "Product registration failed."
 
     finally:
@@ -387,12 +371,7 @@ def register_product(manufacturer_email, product_name, brand,
 # GET MANUFACTURER PRODUCTS
 # ==========================================
 
-# ==========================================
-# GET MANUFACTURER PRODUCTS
-# ==========================================
-
 def get_manufacturer_products(manufacturer_id):
-
     connection = get_connection()
 
     try:
@@ -411,7 +390,6 @@ def get_manufacturer_products(manufacturer_id):
         """, (manufacturer_id,))
 
         products = cursor.fetchall()
-
         product_list = []
 
         for product in products:
@@ -435,7 +413,6 @@ def get_manufacturer_products(manufacturer_id):
 # ==========================================
 
 def get_manufacturer_product_count(manufacturer_id):
-
     connection = get_connection()
 
     try:
@@ -448,19 +425,18 @@ def get_manufacturer_product_count(manufacturer_id):
         """, (manufacturer_id,))
 
         count = cursor.fetchone()[0]
-
         return count
 
     finally:
         connection.close()
+
+
 # ==========================================
 # QR CODE SCANNING
 # ==========================================
 
 def scan_qr_code(image_path):
-
     detector = cv2.QRCodeDetector()
-
     image = cv2.imread(image_path)
 
     if image is None:
@@ -479,13 +455,12 @@ def scan_qr_code(image_path):
 # ==========================================
 
 def verify_product(product_id):
-
     connection = get_connection()
 
     try:
-
         cursor = connection.cursor()
 
+        # Fetch product details from database
         cursor.execute("""
         SELECT
             Products.product_id,
@@ -495,94 +470,63 @@ def verify_product(product_id):
             Products.manufacturing_date,
             Products.expiry_date,
             Products.status
-
         FROM Products
-
         INNER JOIN Manufacturers
-
         ON Products.manufacturer_id = Manufacturers.manufacturer_id
-
         WHERE Products.product_id = ?
         """, (product_id,))
 
-        product = cursor.fetchone()
+        product_data = cursor.fetchone()
 
-        if product is None:
+        # Check whether product exists in database
+        if product_data is None:
             return "Product Not Registered in ChainGuard."
 
-        # Convert tuple into dictionary
-
+        # Convert database record into dictionary
         product = {
-            "Product ID": product[0],
-            "Product Name": product[1],
-            "Brand": product[2],
-            "Manufacturer": product[3],
-            "Manufacturing Date": product[4],
-            "Expiry Date": product[5],
-            "Status": product[6]
+            "Product ID": product_data[0],
+            "Product Name": product_data[1],
+            "Brand": product_data[2],
+            "Manufacturer": product_data[3],
+            "Manufacturing Date": product_data[4],
+            "Expiry Date": product_data[5],
+            "Status": product_data[6]
         }
 
         # Check product status
-
         if product["Status"].lower() != "active":
-
+            product["Blockchain Verification"] = "Not Checked"
             product["Verification Result"] = "Inactive"
-
             return product
 
-        # Check expiry date
+        # Verify product on blockchain
+        blockchain_result = verify_product_on_blockchain(product_id)
 
+        if not blockchain_result["exists"]:
+            product["Blockchain Verification"] = "Failed"
+            product["Verification Result"] = "Unverified"
+            return product
+
+        # Compare database and blockchain product details
+        if (
+            blockchain_result["product_name"] != product["Product Name"]
+            or blockchain_result["brand"] != product["Brand"]
+        ):
+            product["Blockchain Verification"] = "Data Mismatch"
+            product["Verification Result"] = "Suspicious"
+            return product
+
+        product["Blockchain Verification"] = "Verified"
+
+        # Check expiry date
         expiry_date = date.fromisoformat(product["Expiry Date"])
 
         if expiry_date < date.today():
-
             product["Verification Result"] = "Expired"
-
         else:
-
             product["Verification Result"] = "Verified"
 
         return product
 
     finally:
         connection.close()
-
-
-# ==========================================
-# MAIN TESTING
-# ==========================================
-
-if __name__ == "__main__":
-
-    create_scan_history_table()
-
-    scanned_id = scan_qr_code(
-        "qr_codes/CG-5D35FF6CDD.png"
-    )
-
-    print("Scanned Product ID:", scanned_id)
-
-    if scanned_id.startswith("CG-"):
-
-        result = verify_product(scanned_id)
-
-        print("\nProduct Verification Result:")
-        print(result)
-
-        if isinstance(result, dict):
-
-            record_scan(
-                scanned_id,
-                result["Verification Result"]
-            )
-
-        else:
-
-            record_scan(
-                scanned_id,
-                "Unknown Product"
-            )
-
-    else:
-
-        print("QR Scanning Failed!")
