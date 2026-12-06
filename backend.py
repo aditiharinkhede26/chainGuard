@@ -460,7 +460,7 @@ def verify_product(product_id):
     try:
         cursor = connection.cursor()
 
-        # Fetch product details from database
+        # Fetch product details
         cursor.execute("""
         SELECT
             Products.product_id,
@@ -478,11 +478,16 @@ def verify_product(product_id):
 
         product_data = cursor.fetchone()
 
-        # Check whether product exists in database
+        # Product not found
         if product_data is None:
+            cursor.execute("""
+            INSERT INTO Scan_History (product_id, scan_result)
+            VALUES (?, ?)
+            """, (product_id, "Not Registered"))
+
+            connection.commit()
             return "Product Not Registered in ChainGuard."
 
-        # Convert database record into dictionary
         product = {
             "Product ID": product_data[0],
             "Product Name": product_data[1],
@@ -497,34 +502,39 @@ def verify_product(product_id):
         if product["Status"].lower() != "active":
             product["Blockchain Verification"] = "Not Checked"
             product["Verification Result"] = "Inactive"
-            return product
 
-        # Verify product on blockchain
-        blockchain_result = verify_product_on_blockchain(product_id)
-
-        if not blockchain_result["exists"]:
-            product["Blockchain Verification"] = "Failed"
-            product["Verification Result"] = "Unverified"
-            return product
-
-        # Compare database and blockchain product details
-        if (
-            blockchain_result["product_name"] != product["Product Name"]
-            or blockchain_result["brand"] != product["Brand"]
-        ):
-            product["Blockchain Verification"] = "Data Mismatch"
-            product["Verification Result"] = "Suspicious"
-            return product
-
-        product["Blockchain Verification"] = "Verified"
-
-        # Check expiry date
-        expiry_date = date.fromisoformat(product["Expiry Date"])
-
-        if expiry_date < date.today():
-            product["Verification Result"] = "Expired"
         else:
-            product["Verification Result"] = "Verified"
+            # Verify on blockchain
+            blockchain_result = verify_product_on_blockchain(product_id)
+
+            if not blockchain_result["exists"]:
+                product["Blockchain Verification"] = "Failed"
+                product["Verification Result"] = "Unverified"
+
+            elif (
+                blockchain_result["product_name"] != product["Product Name"]
+                or blockchain_result["brand"] != product["Brand"]
+            ):
+                product["Blockchain Verification"] = "Data Mismatch"
+                product["Verification Result"] = "Suspicious"
+
+            else:
+                product["Blockchain Verification"] = "Verified"
+
+                expiry_date = date.fromisoformat(product["Expiry Date"])
+
+                if expiry_date < date.today():
+                    product["Verification Result"] = "Expired"
+                else:
+                    product["Verification Result"] = "Verified"
+
+        # Save every verification attempt
+        cursor.execute("""
+        INSERT INTO Scan_History (product_id, scan_result)
+        VALUES (?, ?)
+        """, (product_id, product["Verification Result"]))
+
+        connection.commit()
 
         return product
 

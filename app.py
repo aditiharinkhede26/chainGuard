@@ -4,6 +4,8 @@ from datetime import date, timedelta
 
 
 from backend import login_manufacturer, register_product, verify_product, register_manufacturer
+from anomaly_detection import detect_anomalies
+from graph_analysis import analyze_product_network
 
 
 # ==========================================
@@ -93,7 +95,9 @@ page = st.sidebar.radio(
         "Login",
         "Manufacturer Registration",
         "Product Registration",
-        "Product Verification"
+        "Product Verification",
+        
+        "AI Security Analytics"
     ]
 )
 
@@ -449,3 +453,89 @@ elif page == "Product Verification":
             else:
 
                 st.warning("Please enter a Product ID.")
+
+
+# ==========================================
+# AI SECURITY ANALYTICS PAGE
+# ==========================================
+
+elif page == "AI Security Analytics":
+
+    st.title("🤖 AI Security Analytics")
+
+    st.write(
+        "Monitor suspicious scan patterns using Machine Learning "
+        "and analyze product-manufacturer relationships."
+    )
+
+    st.divider()
+
+    # ======================================
+    # ML ANOMALY DETECTION
+    # ======================================
+
+    st.subheader("🔍 ML-Based Anomaly Detection")
+
+    anomaly_data = detect_anomalies()
+
+    st.info(
+        "Experimental ML indicators based on available scan history. "
+        "These are not definitive counterfeit verdicts."
+    )
+
+    st.write(anomaly_data["message"])
+
+    if anomaly_data["results"]:
+
+        import pandas as pd
+
+        anomaly_df = pd.DataFrame(anomaly_data["results"])
+
+        anomaly_df["scan_time"] = anomaly_df["scan_time"].astype(str)
+
+        st.dataframe(anomaly_df, use_container_width=True)
+
+        anomaly_count = sum(
+            1 for item in anomaly_data["results"]
+            if item["Detection Status"] == "Anomaly"
+        )
+
+        st.metric("Detected Anomalies", anomaly_count)
+
+    else:
+
+        st.warning("Not enough scan data available.")
+
+    st.divider()
+
+    # ======================================
+    # GRAPH ANALYSIS
+    # ======================================
+
+    st.subheader("🕸️ Product Network Analysis")
+
+    graph_data = analyze_product_network()
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric(
+        "Total Manufacturers",
+        graph_data["Total Manufacturers"]
+    )
+
+    col2.metric(
+        "Total Products",
+        graph_data["Total Products"]
+    )
+
+    col3.metric(
+        "Total Relationships",
+        graph_data["Total Relationships"]
+    )
+
+    st.subheader("Product Scan Activity")
+
+    st.dataframe(
+        graph_data["Product Scan Activity"],
+        use_container_width=True
+    )
